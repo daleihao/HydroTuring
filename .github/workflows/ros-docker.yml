@@ -1,0 +1,42 @@
+name: Rain-on-snow Docker evaluation
+on:
+  push:
+    branches: [test/ros-docker-250]
+permissions:
+  contents: read
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [hbvec_raven, hype, mhm, noahmp, prms]
+    env:
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: bb5c2997cf2937a19c5eab0f516417690b187ee7
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: |
+          docker version
+          python -m pip install -e .
+      - name: Evaluate five gate seeds
+        run: |
+          mkdir -p results
+          code=0
+          ht run --runner docker --model "$MODEL" --probe mass/rain-on-snow-warming --gate-seeds \
+            --json "results/$MODEL.json" --csv "results/$MODEL.csv" --markdown > results/report.md || code=$?
+          cat results/report.md | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$code" -gt 1 ]; then exit "$code"; fi
+          test -s "results/$MODEL.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ros-${{ matrix.model }}
+          path: results/
+          retention-days: 14
